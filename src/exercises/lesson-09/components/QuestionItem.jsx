@@ -1,13 +1,89 @@
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { SurveyContext } from '../SurveyContext';
 import { QUESTION_TYPES } from '../surveyReducer';
 import styles from '../StudentWork.module.css';
 
-// Question Item Component - Students will add Edit/Delete functionality here
+// Individual answer option editor
+function OptionEditor({
+  questionId,
+  option,
+  optionIndex,
+  optionCount,
+  dispatch,
+}) {
+  const [workingOption, setWorkingOption] = useState(option);
+
+  useEffect(() => {
+    setWorkingOption(option);
+  }, [option]);
+
+  const handleSave = () => {
+    if (!workingOption.trim()) return;
+
+    dispatch({
+      type: 'UPDATE_OPTION_TEXT',
+      payload: {
+        questionId,
+        optionIndex,
+        newText: workingOption.trim(),
+      },
+    });
+  };
+
+  const handleDelete = () => {
+    dispatch({
+      type: 'DELETE_OPTION_FROM_QUESTION',
+      payload: {
+        questionId,
+        optionIndex,
+      },
+    });
+  };
+
+  return (
+    <li className={styles['option-item']}>
+      <input
+        type="text"
+        value={workingOption}
+        onChange={(e) => setWorkingOption(e.target.value)}
+        className={styles['option-input']}
+      />
+
+      <div className={styles['option-actions']}>
+        <button
+          type="button"
+          className={styles['option-edit-btn']}
+          onClick={handleSave}
+          disabled={!workingOption.trim()}
+        >
+          Save
+        </button>
+
+        <button
+          type="button"
+          className={styles['option-delete-btn']}
+          onClick={handleDelete}
+          disabled={optionCount <= 2}
+        >
+          Delete
+        </button>
+      </div>
+    </li>
+  );
+}
+
+// Question Item Component
 export function QuestionItem({ question }) {
-  //HINT: use these with controlled form
+  const { state, dispatch } = useContext(SurveyContext);
+
   const [workingText, setWorkingText] = useState(question.question);
-  const { dispatch } = useContext(SurveyContext);
+  const [newOptionText, setNewOptionText] = useState('');
+
+  const isEditing = state.ui.editingQuestionId === question.id;
+
+  useEffect(() => {
+    setWorkingText(question.question);
+  }, [question.question]);
 
   // Helper function to convert type to title case
   const formatQuestionType = (type) => {
@@ -17,22 +93,76 @@ export function QuestionItem({ question }) {
       .join('-');
   };
 
-  // TODO: Students will add edit functionality here
+  // Start editing or cancel editing
   const handleEdit = () => {
-    console.log('TODO: Implement edit functionality');
-    // Hint: Use SET_EDITING_QUESTION action
+    if (isEditing) {
+      handleCancel();
+    } else {
+      setWorkingText(question.question);
+
+      dispatch({
+        type: 'SET_EDITING_QUESTION',
+        payload: { questionId: question.id },
+      });
+    }
   };
 
-  // TODO: Students will add save functionality here
+  // Save question text
   const handleSave = () => {
-    console.log('TODO: Implement save functionality');
-    // Hint: Use UPDATE_QUESTION_TEXT action with workingText
+    if (!workingText.trim()) return;
+
+    dispatch({
+      type: 'UPDATE_QUESTION_TEXT',
+      payload: {
+        id: question.id,
+        newText: workingText.trim(),
+      },
+    });
+
+    dispatch({
+      type: 'SET_EDITING_QUESTION',
+      payload: { questionId: null },
+    });
   };
 
-  // TODO: Students will add delete functionality here
+  // Cancel editing
+  const handleCancel = () => {
+    setWorkingText(question.question);
+    setNewOptionText('');
+
+    dispatch({
+      type: 'SET_EDITING_QUESTION',
+      payload: { questionId: null },
+    });
+  };
+
+  // Delete question
   const handleDelete = () => {
-    console.log('TODO: Implement delete functionality');
-    // Hint: Show confirmation dialog, then use DELETE_QUESTION action
+    const confirmed = window.confirm(
+      'Are you sure you want to delete this question?'
+    );
+
+    if (confirmed) {
+      dispatch({
+        type: 'DELETE_QUESTION',
+        payload: { id: question.id },
+      });
+    }
+  };
+
+  // Add an option to this multiple-choice question
+  const handleAddOption = () => {
+    if (!newOptionText.trim()) return;
+
+    dispatch({
+      type: 'ADD_OPTION_TO_QUESTION',
+      payload: {
+        questionId: question.id,
+        optionText: newOptionText.trim(),
+      },
+    });
+
+    setNewOptionText('');
   };
 
   return (
@@ -41,32 +171,104 @@ export function QuestionItem({ question }) {
         <span className={styles['question-type']}>
           Question Type: {formatQuestionType(question.type)}
         </span>
+
         <div className={styles['question-actions']}>
-          {/* TODO: Students add Edit and Delete buttons here */}
-          <button className={styles['edit-btn']} onClick={handleEdit}>
-            Edit (TODO)
+          <button
+            type="button"
+            className={styles['edit-btn']}
+            onClick={handleEdit}
+          >
+            {isEditing ? 'Cancel' : 'Edit'}
           </button>
-          <button className={styles['delete-btn']} onClick={handleDelete}>
-            Delete (TODO)
+
+          <button
+            type="button"
+            className={styles['delete-btn']}
+            onClick={handleDelete}
+          >
+            Delete
           </button>
         </div>
       </div>
 
-      {/* TODO: Students will add conditional controlled form to edit question here */}
       <div className={styles['question-content']}>
-        <h3>{question.question}</h3>
+        {isEditing ? (
+          <div>
+            <textarea
+              value={workingText}
+              onChange={(e) => setWorkingText(e.target.value)}
+              className={styles['question-input']}
+              rows={2}
+            />
+
+            <div className={styles['title-actions']}>
+              <button
+                type="button"
+                className={styles['save-btn']}
+                onClick={handleSave}
+                disabled={!workingText.trim()}
+              >
+                Save
+              </button>
+
+              <button
+                type="button"
+                className={styles['cancel-btn']}
+                onClick={handleCancel}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        ) : (
+          <h3>{question.question}</h3>
+        )}
       </div>
 
       {question.type === QUESTION_TYPES.MULTIPLE_CHOICE && (
         <div className={styles['options-section']}>
           <h4>Answer Options:</h4>
+
           <ul>
-            {question.options.map((option, index) => (
-              <li key={index} className={styles['option-item']}>
-                <span className={styles['option-text']}>{option}</span>
-              </li>
-            ))}
+            {question.options.map((option, index) =>
+              isEditing ? (
+                <OptionEditor
+                  key={`${question.id}-${index}-${option}`}
+                  questionId={question.id}
+                  option={option}
+                  optionIndex={index}
+                  optionCount={question.options.length}
+                  dispatch={dispatch}
+                />
+              ) : (
+                <li key={index} className={styles['option-item']}>
+                  <span className={styles['option-text']}>{option}</span>
+                </li>
+              )
+            )}
           </ul>
+
+          {isEditing && (
+            <div className={styles['add-option']}>
+              <input
+                type="text"
+                value={newOptionText}
+                onChange={(e) => setNewOptionText(e.target.value)}
+                placeholder="Enter a new option..."
+                className={styles['option-input']}
+                onKeyDown={(e) => e.key === 'Enter' && handleAddOption()}
+              />
+
+              <button
+                type="button"
+                className={styles['add-option-btn']}
+                onClick={handleAddOption}
+                disabled={!newOptionText.trim()}
+              >
+                + Add Option
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
